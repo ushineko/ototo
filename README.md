@@ -49,6 +49,11 @@ of the three sections, over invented devices.
   on, for a second and a half, when the volume changes. One switch takes the
   volume keys over for it and gives them back; the original left that step
   to the user.
+- **Call levels.** When an app joins a call (opens a microphone), its own
+  playback and mic levels are shown, with `MUTED` or `LOW` when they are. The
+  desktop remembers an app's level and mute from one call to the next, and its
+  own control only appears while the app is playing, so a stray mute stays
+  hidden otherwise. A notification, the indicator, or both.
 - **Tray.** Close hides to the tray; the switching continues.
 - **A sound on a switch**, if you want one: a short built-in chime, or a WAV
   file of your own, played on the device that just became the output.
@@ -222,6 +227,9 @@ program is read as it is: the keys are the same.
 | `osd_enabled` | `true` | Show the volume indicator. |
 | `osd_hold_ms` | `2500` | How long the indicator stays after the last change. A switch of output, and a message from a key, are held 1500 ms longer. |
 | `hotkey_in_osd` | `false` | Show what a key of your own says while it works — "Connecting to ..." and why a switch failed — in the indicator instead of sending a desktop notification. The switch itself follows `switch_in_osd`. |
+| `call_levels_notify` | `true` | When an app joins a call, send a desktop notification with its playback and mic levels. |
+| `call_levels_in_osd` | `false` | When an app joins a call, show its levels in the indicator. Both can be on. |
+| `call_low_percent` | `30` | The level, in percent, under which a call's playback or mic is shown as `LOW`. |
 | `switch_notifications` | `true` | Notify on an automatic switch. Failures are always reported. |
 | `loopback_enabled` | `false` | Play the line-in source through the current output. |
 | `move_streams` | `true` | Move playing audio to the new output on a switch. |

@@ -202,6 +202,8 @@ type SetSwitchesRequest struct {
 	SwitchNotifications *bool
 	SwitchInOSD         *bool
 	HotkeyInOSD         *bool
+	CallLevelsNotify    *bool
+	CallLevelsInOSD     *bool
 	MoveStreams         *bool
 	// LoopbackSource picks the line-in source; "" means the first found.
 	LoopbackSource  *string
@@ -267,6 +269,12 @@ func SetSwitches(_ context.Context, req SetSwitchesRequest) (config.Config, erro
 	}
 	if req.HotkeyInOSD != nil {
 		cfg.HotkeyInOSD = *req.HotkeyInOSD
+	}
+	if req.CallLevelsNotify != nil {
+		cfg.CallLevelsNotify = *req.CallLevelsNotify
+	}
+	if req.CallLevelsInOSD != nil {
+		cfg.CallLevelsInOSD = *req.CallLevelsInOSD
 	}
 	if req.MoveStreams != nil {
 		cfg.MoveStreams = *req.MoveStreams

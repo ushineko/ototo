@@ -43,6 +43,7 @@ func (u *ui) buildSettings() fyne.CanvasObject {
 	})
 	tell := u.switchTellRow(cfg)
 	hotkey := u.hotkeyTellRow(cfg)
+	call := u.callTellRow(cfg)
 	osd := check("Show the volume indicator", cfg.OSDEnabled, func(on bool) {
 		u.setSwitches(core.SetSwitchesRequest{OSDEnabled: &on})
 	})
@@ -54,6 +55,7 @@ func (u *ui) buildSettings() fyne.CanvasObject {
 				"were until they restart."),
 			tell,
 			hotkey,
+			call,
 		),
 		widgets.Card("Volume indicator",
 			widgets.WithTip(osd, "The small panel that appears when the volume changes. Off, the desktop's own "+
@@ -105,6 +107,45 @@ func (u *ui) switchTellRow(cfg config.Config) fyne.CanvasObject {
 	return widgets.WithTip(container.NewBorder(nil, nil, widget.NewLabel("On an automatic switch"), nil, sel),
 		"A notification names the new output and input. The indicator shows the new output and its volume "+
 			"for a moment. A switch that fails is always a notification, whatever is chosen.")
+}
+
+// What an app joining a call shows (spec 008 R4.2): its playback and mic
+// levels, kept as call_levels_notify and call_levels_in_osd.
+const callBoth = "Both"
+
+func callChoice(cfg config.Config) string {
+	switch {
+	case cfg.CallLevelsNotify && cfg.CallLevelsInOSD:
+		return callBoth
+	case cfg.CallLevelsInOSD:
+		return tellIndicator
+	case cfg.CallLevelsNotify:
+		return tellNotification
+	default:
+		return tellNothing
+	}
+}
+
+// callSwitches is the two settings a choice in the row stands for.
+func callSwitches(choice string) (notify, inOSD bool) {
+	return choice == tellNotification || choice == callBoth, choice == tellIndicator || choice == callBoth
+}
+
+// callTellRow is the selector for what an app joining a call shows.
+func (u *ui) callTellRow(cfg config.Config) fyne.CanvasObject {
+	sel := widget.NewSelect([]string{tellNothing, tellNotification, tellIndicator, callBoth}, nil)
+	sel.SetSelected(callChoice(cfg))
+	sel.OnChanged = func(choice string) {
+		if choice == callChoice(u.status.Config) {
+			return
+		}
+		notify, inOSD := callSwitches(choice)
+		u.setSwitches(core.SetSwitchesRequest{CallLevelsNotify: &notify, CallLevelsInOSD: &inOSD})
+	}
+	return widgets.WithTip(container.NewBorder(nil, nil, widget.NewLabel("When an app joins a call"), nil, sel),
+		"An app joins a call when it starts recording from a microphone. ototo then says that app's own "+
+			"playback and mic levels, with MUTED or LOW when they are. The desktop remembers an app's level "+
+			"and mute from one call to the next, and shows them only while the app is playing.")
 }
 
 // What a hotkey's own messages do: its "Connecting..." and its failures,

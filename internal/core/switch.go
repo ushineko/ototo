@@ -94,6 +94,7 @@ type Switcher struct {
 	dial func(server string) (server, error)
 
 	mu           sync.Mutex
+	calls        CallTracker // which apps are in a call (spec 008)
 	jdspBroken   bool
 	lastPhysical string
 	// bridgeSink is the Bluetooth sink the bridge serves: JamesDSP plays

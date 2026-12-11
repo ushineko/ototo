@@ -45,6 +45,9 @@ func TestAnOlderFileIsBackfilled(t *testing.T) {
 	require.Equal(t, DefaultOSDTextSize, cfg.OSDTextSize, "an older file has no text size; the default applies")
 	require.Equal(t, []string{"bt:AA:BB:CC:DD:EE:FF", "alsa_output.usb"}, cfg.DevicePriority)
 	require.NotNil(t, cfg.MicLinks)
+	require.True(t, cfg.CallLevelsNotify, "an older file has no call keys; a call is a notification")
+	require.False(t, cfg.CallLevelsInOSD)
+	require.Equal(t, DefaultCallLowPercent, cfg.CallLow())
 }
 
 // TestSaveRoundTrips: what Save writes, Load reads back unchanged, and a

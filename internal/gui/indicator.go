@@ -33,7 +33,11 @@ import (
 const (
 	indicatorDebounce = 80 * time.Millisecond
 	bridgeDebounce    = 150 * time.Millisecond
-	indicatorWidth    = 380
+	// callSettle is how long after a capture stream appears or goes the
+	// streams are read for a call (spec 008 R5.1): long enough for the
+	// app's playback streams to exist when its levels are read.
+	callSettle     = 1500 * time.Millisecond
+	indicatorWidth = 380
 )
 
 /*
@@ -229,7 +233,7 @@ until the context ends; the window starts it and cancels it on quit.
 func (u *ui) watchVolume(ctx context.Context) {
 	events := make(chan audio.Event, 64)
 	go audio.Watch(ctx, u.server, events, func(s string) { u.events().Log(core.LevelWarn, s) })
-	var timer, rewire *time.Timer
+	var timer, rewire, calls *time.Timer
 	for ev := range events {
 		u.events().Log(core.LevelDebug, fmt.Sprintf("server event: %s %s %d", ev.Facility, ev.Change, ev.Index))
 		if (ev.Facility == audio.FacilitySink && ev.Change == audio.ChangeNew) || ev.Facility == audio.FacilityCard {
@@ -239,6 +243,12 @@ func (u *ui) watchVolume(ctx context.Context) {
 				rewire.Stop()
 			}
 			rewire = time.AfterFunc(bridgeDebounce, func() { u.sw.MaintainBridge(ctx, u.request()) })
+		}
+		if ev.Facility == audio.FacilitySourceOutput || ev.Reconnected {
+			if calls != nil {
+				calls.Stop()
+			}
+			calls = time.AfterFunc(callSettle, func() { u.checkCalls(ctx) })
 		}
 		if ev.Facility != audio.FacilitySink && !ev.Reconnected {
 			continue
@@ -253,6 +263,20 @@ func (u *ui) watchVolume(ctx context.Context) {
 	}
 	if rewire != nil {
 		rewire.Stop()
+	}
+	if calls != nil {
+		calls.Stop()
+	}
+}
+
+// checkCalls announces an app that has just joined a call (spec 008); the
+// Switcher sends it through routingNotifier, which puts it where the
+// settings say.
+func (u *ui) checkCalls(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, TickInterval)
+	defer cancel()
+	if _, err := u.sw.CheckCalls(ctx, core.CallCheckRequest{Request: u.request()}); err != nil {
+		u.events().Log(core.LevelWarn, "call check: "+err.Error())
 	}
 }
 
@@ -388,12 +412,21 @@ func (r routingNotifier) Send(n notify.Notification) (uint32, error) {
 	// the end of the same operation is not here: it follows the switch
 	// choice below, whichever way this one is set.
 	if n.Hotkey && r.u.hotkeyInOSD() {
-		show := r.note
-		if show == nil {
-			show = r.u.showNote
-		}
-		show(noteText(n), n.Kind == notify.KindFailure)
+		r.show(noteText(n), n.Kind == notify.KindFailure)
 		return 0, nil
+	}
+	if n.Kind == notify.KindCall {
+		// An app's levels as it joins a call go to the indicator, the
+		// desktop, or both (spec 008 R4.1). The core sends only when one is
+		// chosen; with no settings read yet, the default is the desktop.
+		inOSD, toBus := r.u.callRoutes()
+		if inOSD {
+			r.show(noteText(n), n.Warn)
+		}
+		if !toBus || r.bus == nil {
+			return 0, nil
+		}
+		return r.bus.Send(n)
 	}
 	if n.Kind == notify.KindSwitched && r.u.switchInOSD() {
 		// The panel with the new device's name and volume: the same show a
@@ -411,6 +444,16 @@ func (r routingNotifier) Send(n notify.Notification) (uint32, error) {
 	return r.bus.Send(n)
 }
 
+// show draws a message in the indicator: the window's own, unless a test
+// supplied note.
+func (r routingNotifier) show(text string, bad bool) {
+	if r.note != nil {
+		r.note(text, bad)
+		return
+	}
+	r.u.showNote(text, bad)
+}
+
 // noteText is the one line a notification becomes in the indicator: its
 // body, which already names the device or says what went wrong, with the
 // title for a message that has no body.
@@ -424,6 +467,16 @@ func noteText(n notify.Notification) string {
 // switchInOSD is the setting, from the last status read.
 func (u *ui) switchInOSD() bool {
 	return u.statusOK && u.status.Config.SwitchInOSD
+}
+
+// callRoutes is where a call's levels go, from the last status read; before
+// the first read, the defaults.
+func (u *ui) callRoutes() (inOSD, toBus bool) {
+	cfg := config.Default()
+	if u.statusOK {
+		cfg = u.status.Config
+	}
+	return cfg.CallLevelsInOSD, cfg.CallLevelsNotify
 }
 
 // hotkeyInOSD is the setting, from the last status read.

@@ -286,3 +286,48 @@ func TestTheSettingGatesTheIndicator(t *testing.T) {
 	u.status.Config.OSDEnabled = false
 	require.False(t, u.osdEnabled())
 }
+
+// TestACallGoesWhereTheSettingsSay: an app's levels as it joins a call go to
+// the desktop by default, to the indicator, or to both, and a muted level
+// draws as a warning (spec 008 R4.1, R3.3).
+func TestACallGoesWhereTheSettingsSay(t *testing.T) {
+	u := testUI(t)
+	rec := &notify.Recorder{}
+	type note struct {
+		text string
+		bad  bool
+	}
+	var notes []note
+	r := routingNotifier{u: u, bus: rec, note: func(text string, bad bool) {
+		notes = append(notes, note{text, bad})
+	}}
+	u.statusOK = true
+	u.status = core.StatusResult{Config: config.Default()}
+	call := notify.Notification{Kind: notify.KindCall, Title: "Teams for Linux joined a call",
+		Body: "Teams for Linux joined a call: playback MUTED (stream), mic 100%", Warn: true}
+
+	_, _ = r.Send(call)
+	require.Len(t, rec.Sent, 1, "by default a call is a notification")
+	require.Empty(t, notes)
+
+	u.status.Config.CallLevelsNotify, u.status.Config.CallLevelsInOSD = false, true
+	_, _ = r.Send(call)
+	require.Len(t, rec.Sent, 1, "a call was notified although only the indicator was chosen")
+	require.Equal(t, []note{{call.Body, true}}, notes, "a muted level did not draw as a warning")
+
+	u.status.Config.CallLevelsNotify = true
+	_, _ = r.Send(call)
+	require.Len(t, rec.Sent, 2, "with both chosen, the desktop did not get it")
+	require.Len(t, notes, 2, "with both chosen, the indicator did not get it")
+}
+
+// TestTheCallRowMapsToTheSettings: each choice in the Settings row is a pair
+// of switches, and the pair reads back as the same choice (spec 008 R4.2).
+func TestTheCallRowMapsToTheSettings(t *testing.T) {
+	for _, choice := range []string{tellNothing, tellNotification, tellIndicator, callBoth} {
+		var cfg config.Config
+		cfg.CallLevelsNotify, cfg.CallLevelsInOSD = callSwitches(choice)
+		require.Equal(t, choice, callChoice(cfg))
+	}
+	require.Equal(t, tellNotification, callChoice(config.Default()), "the default is a notification")
+}

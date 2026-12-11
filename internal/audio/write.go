@@ -87,6 +87,13 @@ type SinkInput struct {
 	Node  string // node.name, which names the Bluetooth bridge's own stream
 	// Volume is the stream's own per-channel volume.
 	Volume proto.ChannelVolumes
+	// App is application.name, the key stream-restore saves the stream's
+	// level under; PID is application.process.id, 0 when not given.
+	App string
+	PID int
+	// Mute and VolumePercent are the stream's own, not its sink's.
+	Mute          bool
+	VolumePercent int
 }
 
 // SinkInputs lists every playing stream.
@@ -97,10 +104,10 @@ func (c *Client) SinkInputs() ([]SinkInput, error) {
 	}
 	out := make([]SinkInput, 0, len(r))
 	for _, s := range r {
-		in := SinkInput{Index: s.SinkInputIndex, Name: s.MediaName, Sink: s.SinkIndex, Volume: s.ChannelVolumes}
-		if node, ok := s.Properties["node.name"]; ok {
-			in.Node = node.String()
-		}
+		props := properties(s.Properties)
+		in := SinkInput{Index: s.SinkInputIndex, Name: s.MediaName, Sink: s.SinkIndex, Volume: s.ChannelVolumes,
+			Node: props["node.name"], App: props["application.name"], PID: processID(props),
+			Mute: s.Muted, VolumePercent: Percent(s.ChannelVolumes)}
 		out = append(out, in)
 	}
 	return out, nil

@@ -21,6 +21,7 @@ const AppName = "ototo"
 const (
 	IconAudio   = "audio-card"
 	IconFailure = "dialog-error"
+	IconWarning = "dialog-warning"
 	SoundNew    = "message-new-instant"
 )
 
@@ -30,6 +31,7 @@ const (
 	KindSwitched   = "switched"   // the output changed
 	KindConnecting = "connecting" // a Bluetooth connect is under way
 	KindFailure    = "failure"    // something did not happen
+	KindCall       = "call"       // an app joined a call; its levels (spec 008)
 )
 
 // Notification is one message.
@@ -56,6 +58,10 @@ type Notification struct {
 	// (spec 003 R2.1), so a front end can route it where the person who
 	// pressed the key is looking. The bus ignores it.
 	Hotkey bool
+	// Warn says the message reports something wrong without being a
+	// failure: a muted or low level (spec 008 R3.3). The indicator draws it
+	// as a warning; the bus ignores it.
+	Warn bool
 }
 
 // expiry is the wire value: -1 for the desktop's default, 0 for never.
