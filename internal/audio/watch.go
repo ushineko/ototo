@@ -19,6 +19,9 @@ const (
 	FacilitySinkInput
 	FacilityServer
 	FacilityCard
+	// FacilitySourceOutput is a capture stream: an app recording from an
+	// input (spec 008 R1.1).
+	FacilitySourceOutput
 )
 
 func (f Facility) String() string {
@@ -33,6 +36,8 @@ func (f Facility) String() string {
 		return "server"
 	case FacilityCard:
 		return "card"
+	case FacilitySourceOutput:
+		return "source-output"
 	default:
 		return "?"
 	}
@@ -155,7 +160,8 @@ func watchOnce(ctx context.Context, server string, events chan<- Event, reconnec
 		}
 	}
 	mask := proto.SubscriptionMaskSink | proto.SubscriptionMaskSource | proto.SubscriptionMaskSinkInput |
-		proto.SubscriptionMaskServer | proto.SubscriptionMaskCard
+		proto.SubscriptionMaskServer | proto.SubscriptionMaskCard |
+		proto.SubscriptionMaskSourceInput // the library's name for the source-output mask
 	if err := c.c.Request(&proto.Subscribe{Mask: mask}, nil); err != nil {
 		return fmt.Errorf("subscribe to the sound server: %w", err)
 	}
@@ -196,6 +202,8 @@ func translate(m *proto.SubscribeEvent) (Event, bool) {
 		ev.Facility = FacilityServer
 	case proto.EventCard:
 		ev.Facility = FacilityCard
+	case proto.EventSinkSourceOutput:
+		ev.Facility = FacilitySourceOutput
 	default:
 		return Event{}, false
 	}

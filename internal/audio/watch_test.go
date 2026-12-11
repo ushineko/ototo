@@ -34,6 +34,10 @@ func TestTranslateKeepsOnlyWhatTheSwitcherListensFor(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, Event{Facility: FacilityCard, Change: ChangeRemoved, Index: 2}, ev)
 
+	ev, ok = translate(&proto.SubscribeEvent{Event: proto.EventSinkSourceOutput | proto.EventNew, Index: 9})
+	require.True(t, ok, "a capture stream is how a call is seen (spec 008 R1.1)")
+	require.Equal(t, Event{Facility: FacilitySourceOutput, Change: ChangeNew, Index: 9}, ev)
+
 	_, ok = translate(&proto.SubscribeEvent{Event: proto.EventModule | proto.EventNew})
 	require.False(t, ok, "a module event reached the switcher")
 	_, ok = translate(&proto.SubscribeEvent{Event: proto.EventClient | proto.EventChange})

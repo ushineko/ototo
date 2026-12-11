@@ -67,6 +67,14 @@ type Config struct {
 	// and a failure -- in the volume indicator instead of sending a desktop
 	// notification (spec 003 D1). The switch itself follows SwitchInOSD.
 	HotkeyInOSD bool `json:"hotkey_in_osd"`
+	// CallLevelsNotify and CallLevelsInOSD say where an app's levels go when
+	// it joins a call: a desktop notification, the indicator, both, or
+	// neither (spec 008 R4.1).
+	CallLevelsNotify bool `json:"call_levels_notify"`
+	CallLevelsInOSD  bool `json:"call_levels_in_osd"`
+	// CallLowPercent is the level under which a call's playback or mic is
+	// LOW; 0 means DefaultCallLowPercent.
+	CallLowPercent int `json:"call_low_percent"`
 	// SwitchSound plays a sound on the new output when the output switches:
 	// the built-in chime, or the WAV file SwitchSoundFile names.
 	// SwitchSoundDelay is how many seconds after a switch to a device that
@@ -101,6 +109,18 @@ const (
 	DefaultOSDHoldMS = 2500
 	OSDHoldExtraMS   = 1500
 )
+
+// DefaultCallLowPercent is the level under which a call's playback or mic
+// is called LOW (spec 008 R2.4).
+const DefaultCallLowPercent = 30
+
+// CallLow is the LOW threshold the settings ask for, in percent.
+func (c Config) CallLow() int {
+	if c.CallLowPercent <= 0 {
+		return DefaultCallLowPercent
+	}
+	return c.CallLowPercent
+}
 
 // OSDHold is the hold the settings ask for, as a duration.
 func (c Config) OSDHold() time.Duration {
@@ -153,6 +173,7 @@ func Default() Config {
 		OSDTextSize:         DefaultOSDTextSize,
 		OSDHoldMS:           DefaultOSDHoldMS,
 		SwitchNotifications: true,
+		CallLevelsNotify:    true,
 		MoveStreams:         true,
 		SwitchSoundDelay:    DefaultSwitchSoundDelay,
 		HotkeysEnabled:      true,
