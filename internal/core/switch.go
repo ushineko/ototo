@@ -93,6 +93,11 @@ type Switcher struct {
 
 	dial func(server string) (server, error)
 
+	// routeMu lets one route change touch the graph at a time (spec 008
+	// R1): a switch holds it for its whole run, and MaintainBridge skips its
+	// turn while a switch holds it. It guards no fields; mu does that.
+	routeMu sync.Mutex
+
 	mu           sync.Mutex
 	jdspBroken   bool
 	lastPhysical string
@@ -537,6 +542,12 @@ resident process calls this on every sink event and tick. With the links
 already right nothing changes, and the level is written only when it differs.
 */
 func (s *Switcher) MaintainBridge(ctx context.Context, req Request) {
+	// A switch in progress is setting the route already; the next tick or
+	// event checks what it left (spec 008 R1.2).
+	if !s.routeMu.TryLock() {
+		return
+	}
+	defer s.routeMu.Unlock()
 	s.mu.Lock()
 	sink := s.bridgeSink
 	s.mu.Unlock()
@@ -671,6 +682,11 @@ func Resolve(list []devices.Device, target string) (devices.Device, bool) {
 // the server has the JamesDSP sink; without it the graph is not consulted.
 func (s *Switcher) switchTo(ctx context.Context, srv server, cfg config.Config, probes Probes, dev devices.Device, jdspSink bool,
 	ev Events) (SwitchResult, error) {
+	// One route change at a time (spec 008 R1.1): a connect's switch and the
+	// auto-switch that sees the same new sink otherwise interleave their
+	// unlinks and links and leave JamesDSP on two routes at once.
+	s.routeMu.Lock()
+	defer s.routeMu.Unlock()
 	res := SwitchResult{Device: dev}
 
 	useJDSP := false

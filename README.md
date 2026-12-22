@@ -13,7 +13,7 @@ done this job on a KDE Plasma desktop through thirteen releases, and it
 replaces it. The behaviour is that program's; the spec is
 [`specs/001`](specs/001-port-audio-source-switcher.md).
 
-**Version**: 0.1.8
+**Version**: 0.1.9
 
 [Screenshots](https://github.com/ushineko/ototo/blob/main/docs/screenshots.md)
 of the three sections, over invented devices.
@@ -255,6 +255,15 @@ them appears in the repository. They live on a page of their own,
 window does not carry pictures of the window.
 
 ## Changelog
+
+### 0.1.9 (2026-12-21)
+
+- **A Bluetooth headset no longer plays loud and clipped after it connects**
+  (#57). Connecting a headset from `ototo` and the auto-switch that saw it
+  appear could rewire at the same moment, and their links interleaved. JamesDSP
+  was left playing into the headset both through the bridge and directly, so
+  the sound was doubled. Route changes now run one at a time, and a link that
+  already exists counts as made instead of as a failed bridge.
 
 ### 0.1.8 (2026-11-24)
 

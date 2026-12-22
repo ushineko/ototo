@@ -37,7 +37,15 @@ var (
 	ErrNoInputs     = errors.New("the target sink has no playback ports in the graph")
 	ErrNoBridge     = errors.New("the Bluetooth bridge has no output ports in the graph")
 	ErrNotAvailable = errors.New("pw-link is not installed")
+	// ErrLinkExists is pw-link refusing a link that is already there
+	// (spec 008 R2): the link that was asked for exists, so the callers
+	// that make links take it as success.
+	ErrLinkExists = errors.New("the link already exists")
 )
+
+// linkExistsMessage is how pw-link says EEXIST. Its exit status is 255
+// for every failure, so the message is the only way to tell this one apart.
+const linkExistsMessage = "File exists"
 
 /*
 BridgeSink and BridgeOut are the two nodes of the stereo bridge JamesDSP
@@ -82,9 +90,30 @@ func runPwLink(ctx context.Context, args ...string) (string, error) {
 	// comes from a shell or a user's text.
 	out, err := exec.CommandContext(ctx, "pw-link", args...).Output() //nolint:gosec // fixed program, arguments from the graph
 	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			err = classify(err, string(exit.Stderr))
+		}
 		return "", fmt.Errorf("pw-link %s: %w", strings.Join(args, " "), err)
 	}
 	return string(out), nil
+}
+
+// classify is ErrLinkExists for pw-link's refusal of an existing link, and
+// err for any other failure.
+func classify(err error, stderr string) error {
+	if strings.Contains(stderr, linkExistsMessage) {
+		return ErrLinkExists
+	}
+	return err
+}
+
+// link links out to in. A link that is already there is the one asked for.
+func (g *Graph) link(ctx context.Context, out, in string) error {
+	if _, err := g.run(ctx, out, in); err != nil && !errors.Is(err, ErrLinkExists) {
+		return err
+	}
+	return nil
 }
 
 // JamesDSPOutputs lists the filter's output ports, sorted, or nothing when
@@ -181,7 +210,7 @@ func (g *Graph) WireBridge(ctx context.Context, sink string) (mono bool, err err
 		}
 	}
 	for _, l := range want {
-		if _, err := g.run(ctx, l[0], l[1]); err != nil {
+		if err := g.link(ctx, l[0], l[1]); err != nil {
 			return mono, fmt.Errorf("link %s to %s: %w", l[0], l[1], err)
 		}
 	}
@@ -262,7 +291,7 @@ func (g *Graph) Relink(ctx context.Context, sink string) error {
 		}
 	}
 	for i := 0; i < len(outs) && i < len(ins); i++ {
-		if _, err := g.run(ctx, outs[i], ins[i]); err != nil {
+		if err := g.link(ctx, outs[i], ins[i]); err != nil {
 			return fmt.Errorf("link %s to %s: %w", outs[i], ins[i], err)
 		}
 	}
