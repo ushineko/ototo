@@ -138,9 +138,13 @@ This repository is **public**. The following hold without exception:
 
 ## Git
 
-The convention across the ushineko repositories. None of it is enforced by
-GitHub — no branch protection, no required checks — so a hotfix can still go
-straight to `main` when that is the right call. It is habit, not a gate.
+The convention across the ushineko repositories. `main` has branch
+protection: a PR needs one approving review and the `Test and lint` check, and
+force pushes are refused. Administrators are deliberately excluded (sysadmin
+`docs/contributing-policy.md`), so the maintainer's direct pushes of release
+commits, tags and hotfixes to `main` still work, and merging one's own PR takes
+`gh pr merge --admin` once CI is green. The rest of this section is habit, not
+a gate.
 
 - Feature work happens on a branch and lands on `main` through a PR, so the
   work is visible in GitHub rather than only in the log.
