@@ -2,11 +2,18 @@
 
 **Issue**: #57
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ## Executive Summary
 
-_To be written before the PR is opened._
+When a Bluetooth headset was connected from ototo while the auto-switch also
+saw it appear, the two switches rewired the graph at once. JamesDSP was left
+playing into the headset both through the stereo bridge and directly, which
+doubled the signal and clipped it. Route changes now hold a lock, and
+`pw-link`'s `File exists` counts as the link being made, not as a broken
+bridge. Reviewers should look first at `routeMu` in `switchTo` and
+`MaintainBridge` (`internal/core/switch.go`), then at `classify` and `link` in
+`internal/graph/graph.go`.
 
 ## Context
 
@@ -59,22 +66,22 @@ Two defects combine:
 
 ## Acceptance Criteria
 
-- [ ] `WireBridge` and `Relink` succeed when the runner answers a link with
+- [x] `WireBridge` and `Relink` succeed when the runner answers a link with
       `ErrLinkExists` (unit, fake runner).
-- [ ] `WireBridge` still fails on any other link error (unit, fake runner).
-- [ ] `runPwLink`'s stderr classification maps `failed to link ports: File
+- [x] `WireBridge` still fails on any other link error (unit, fake runner).
+- [x] `runPwLink`'s stderr classification maps `failed to link ports: File
       exists` to `ErrLinkExists` and leaves other stderr alone (unit).
-- [ ] Two `switchTo` calls to the same Bluetooth sink started together end
+- [x] Two `switchTo` calls to the same Bluetooth sink started together end
       with only the bridge links on the sink and the bridge not marked failed
       (unit, fake graph and server, run under `-race`).
-- [ ] `MaintainBridge` returns at once, changing nothing, while a switch holds
+- [x] `MaintainBridge` returns at once, changing nothing, while a switch holds
       the route lock (unit).
-- [ ] Live, on the development host: a Bluetooth headset connected through ototo
+- [x] Live, on the development host: a Bluetooth headset connected through ototo
       five times ends each time with exactly one input per playback port
       (`ototo_bt_bridge_out`), no "bridge is unavailable" warning, and clean
       sound by ear.
-- [ ] `go test -race ./...` and the linter pass.
-- [ ] `README.md` changelog has the fix under the 0.1.9 heading; `VERSION`,
+- [x] `go test -race ./...` and the linter pass.
+- [x] `README.md` changelog has the fix under the 0.1.9 heading; `VERSION`,
       the `**Version**` line and the heading agree.
 
 ## E2E Test Plan
@@ -90,6 +97,25 @@ Bluetooth headset that is ranked above the wired output.
    nothing new.
 4. Play loud material, judge by ear: no clipping.
 5. Repeat 1–4 five times.
+
+### Results (2026-12-21)
+
+ototo `0.1.9-af7b1d0-dev`, launched through KDE (`kstart --application`), with
+AirPods Pro, A2DP/SBC, and PipeWire 1.6.12. Five cycles of `bluetoothctl disconnect` and
+`ototo --connect "AirPods Pro"`:
+
+| Check | Result |
+|---|---|
+| Inputs per AirPods playback port, each cycle | 1 (`ototo_bt_bridge_out`), 5/5 |
+| `jdsp_` input on an AirPods port | none, 5/5 |
+| `bridge is unavailable` warnings | 0 |
+| Loud YouTube by ear | clean |
+
+In none of the five cycles did the auto-switch rewire at the same moment as
+the connect, so the live run shows clean connects, not the race itself. The race is
+covered by `TestTwoSwitchesAtOnceTouchTheGraphOneAtATime`. With the lock removed
+it failed 3/3 (`-count=3`, overlapping `pw-link` calls and data races), and with
+it in place it passes under `-race`.
 
 ### Prod visibility
 
