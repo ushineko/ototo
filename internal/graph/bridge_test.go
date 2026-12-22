@@ -2,6 +2,8 @@ package graph
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -149,4 +151,26 @@ func TestTheTargetSeesThroughTheBridge(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "alsa_output.usb-Example_DAC-00.analog-stereo", sink)
 	require.False(t, via)
+}
+
+// TestWiringOverALinkThatExistsSucceeds (spec 008 R2.2, issue #57): when
+// another route change made the bridge's link first, pw-link refuses it, and
+// that is the bridge wired, not a bridge that cannot be.
+func TestWiringOverALinkThatExistsSucceeds(t *testing.T) {
+	s := &scripted{outs: bridgeOutputs, ins: stereoInputs, links: bridgedFloating}
+	refuse := func(err error) Runner {
+		return func(ctx context.Context, args ...string) (string, error) {
+			if len(args) == 2 {
+				_, _ = s.run(ctx, args...)
+				return "", fmt.Errorf("pw-link %s: %w", strings.Join(args, " "), err)
+			}
+			return s.run(ctx, args...)
+		}
+	}
+	_, err := NewWith(refuse(ErrLinkExists)).WireBridge(context.Background(), headset)
+	require.NoError(t, err)
+
+	boom := errors.New("exit status 255")
+	_, err = NewWith(refuse(boom)).WireBridge(context.Background(), headset)
+	require.ErrorIs(t, err, boom, "any other refusal is still a failure")
 }

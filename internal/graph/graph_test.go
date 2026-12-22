@@ -2,6 +2,8 @@ package graph
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -137,4 +139,40 @@ func TestTargetOnTheLiveGraph(t *testing.T) {
 	if len(outs) == 0 {
 		require.Equal(t, "", target)
 	}
+}
+
+// existsRunner answers the listings from the fixtures and refuses every
+// link with err, as pw-link does with ErrLinkExists for a link already there.
+func existsRunner(err error) Runner {
+	f := &fake{}
+	return func(ctx context.Context, args ...string) (string, error) {
+		if len(args) == 2 {
+			return "", fmt.Errorf("pw-link %s: %w", strings.Join(args, " "), err)
+		}
+		return f.run(ctx, args...)
+	}
+}
+
+// TestALinkThatExistsIsTheLinkAskedFor (spec 008 R2.2, issue #57): pw-link
+// refuses a link that is already there, and a relink that hit one called the
+// route failed and left JamesDSP on two routes.
+func TestALinkThatExistsIsTheLinkAskedFor(t *testing.T) {
+	g := NewWith(existsRunner(ErrLinkExists))
+	require.NoError(t, g.Relink(context.Background(), "alsa_output.usb-Example_Headset-00.analog-stereo"))
+}
+
+// TestOtherLinkFailuresStillFail (spec 008 R2.3).
+func TestOtherLinkFailuresStillFail(t *testing.T) {
+	boom := errors.New("exit status 255")
+	g := NewWith(existsRunner(boom))
+	require.ErrorIs(t, g.Relink(context.Background(), "alsa_output.usb-Example_Headset-00.analog-stereo"), boom)
+}
+
+// TestOnlyFileExistsMeansTheLinkExists (spec 008 R2.1): pw-link exits 255
+// for every failure, so only its message tells "already there" apart.
+func TestOnlyFileExistsMeansTheLinkExists(t *testing.T) {
+	exit := errors.New("exit status 255")
+	require.ErrorIs(t, classify(exit, "failed to link ports: File exists\n"), ErrLinkExists)
+	require.Equal(t, exit, classify(exit, "failed to link ports: No such file or directory\n"))
+	require.Equal(t, exit, classify(exit, ""))
 }
